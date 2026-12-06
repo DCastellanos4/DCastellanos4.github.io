@@ -54,6 +54,7 @@
     "pr_atl": "Plataforma modular de análisis de calidad de software construida con Clean Architecture. Backend en Spring Modulith con PostgreSQL, frontend en Angular 20, contenedorizada con Docker.",
     "pr_goa": "Infraestructura web y catálogo online para marca de ropa deportiva y camisetas de fútbol. Diseño de producto, gestión de inventario digital y optimización de conversión.",
     "repo": "Ver código",
+    "demo": "Demo en vivo",
     "lbl_edu": "Formación",
     "edu_m": "Máster en Desarrollo Full Stack &amp; Arquitecturas Cloud",
     "edu_prog": "En curso",
