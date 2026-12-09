@@ -1,418 +1,265 @@
 <!doctype html>
 <html lang="en">
-	<head>
-		<meta charset="UTF-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<title>GoatedWear — Edge Architecture &amp; Technical Decisions · David Castellanos</title>
-		<meta name="description" content="Technical architecture note for GoatedWear (goatedwear.es): static edge delivery on Cloudflare Pages, 30-chunk catalog sharding, Web Worker decoding, PWA caching, and Python build pipeline." />
-		<meta name="author" content="David Castellanos" />
-		<link rel="icon" type="image/svg+xml" href="../img/logo.svg" />
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GoatedWear — Edge Architecture &amp; Technical Decisions</title>
+  <meta name="description" content="Technical architecture note for GoatedWear (goatedwear.es): static edge delivery on Cloudflare Pages, 30-chunk catalog sharding, Web Worker decoding, PWA caching, and Python build pipeline." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #09090b;
+      --surface: #111114;
+      --border: rgba(255, 255, 255, 0.1);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #f97316;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 16px/1.65 "Inter", system-ui, -apple-system, sans-serif;
+    }
+    main {
+      max-width: 78ch;
+      margin: 0 auto;
+      padding: 48px 20px 80px;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 32px;
+      font-size: 14px;
+    }
+    a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    a:hover { opacity: 0.85; }
+    .eyebrow {
+      font: 600 12px/1 var(--mono);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+    h1 {
+      font: 700 clamp(28px, 5vw, 40px)/1.12 "Space Grotesk", sans-serif;
+      margin: 0 0 12px;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      color: var(--muted);
+      font-size: 17px;
+      margin: 0 0 20px;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 32px;
+    }
+    .btn {
+      display: inline-block;
+      padding: 9px 16px;
+      border-radius: 8px;
+      font: 600 14px/1.2 "Inter", sans-serif;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+    }
+    .btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #09090b;
+    }
+    .notice {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 10px;
+      padding: 14px 16px;
+      font-size: 14.5px;
+      color: var(--muted);
+      margin-bottom: 32px;
+    }
+    .notice strong { color: var(--text); }
+    h2 {
+      font: 700 21px/1.25 "Space Grotesk", sans-serif;
+      margin: 40px 0 12px;
+      letter-spacing: -0.01em;
+    }
+    h3 {
+      font: 600 17px/1.3 "Space Grotesk", sans-serif;
+      margin: 24px 0 6px;
+      color: var(--text);
+    }
+    p { margin: 0 0 12px; color: #e2e8f0; }
+    pre {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      overflow-x: auto;
+      font: 13px/1.45 var(--mono);
+      color: #e2e8f0;
+      margin: 14px 0 22px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin: 16px 0 28px;
+    }
+    .stat {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .stat b {
+      display: block;
+      font: 700 22px/1.1 "Space Grotesk", sans-serif;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+    .stat span {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .tradeoff {
+      font-size: 14.5px;
+      color: var(--muted);
+      border-left: 2px solid var(--border);
+      padding-left: 12px;
+      margin: 8px 0 18px;
+    }
+    .tradeoff strong {
+      font-family: var(--mono);
+      font-size: 12px;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-right: 6px;
+    }
+    code {
+      font-family: var(--mono);
+      font-size: 0.9em;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 2px 5px;
+      border-radius: 4px;
+    }
+    footer {
+      margin-top: 56px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      font-size: 14px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <nav class="topbar" aria-label="Navigation">
+      <a href="https://dcastellanos4.github.io/">&larr; Back to portfolio</a>
+      <a href="https://goatedwear.es" target="_blank" rel="noopener noreferrer">Visit goatedwear.es &nearr;</a>
+    </nav>
 
-		<!-- Bootstrap 5 & Icons (matching portfolio) -->
-		<link
-			href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-			rel="stylesheet"
-			integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
-			crossorigin="anonymous"
-		/>
-		<link
-			rel="stylesheet"
-			href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
-		/>
-		<link rel="stylesheet" href="../css/style.css" />
-		<style>
-			.paper-hero {
-				background: var(--bg-dark);
-				color: var(--text-white);
-				padding: clamp(48px, 7vw, 84px) 0;
-				border-bottom: 1px solid #1e293b;
-			}
-			.paper-title {
-				font-family: 'Space Grotesk', sans-serif;
-				font-size: clamp(2.1rem, 5vw, 3.2rem);
-				font-weight: 700;
-				letter-spacing: -0.025em;
-				line-height: 1.08;
-				margin-bottom: 14px;
-			}
-			.paper-sub {
-				color: rgba(255, 255, 255, 0.76);
-				font-size: clamp(0.98rem, 1.8vw, 1.12rem);
-				line-height: 1.75;
-				max-width: 68ch;
-			}
-			.ip-notice {
-				background: #111114;
-				border: 1px solid #1e1e26;
-				border-left: 3px solid var(--orange-base);
-				border-radius: var(--radius-sm);
-				padding: 16px 20px;
-				color: rgba(255, 255, 255, 0.78);
-				font-size: 0.92rem;
-				line-height: 1.65;
-			}
-			.ip-notice strong {
-				color: var(--text-white);
-			}
-			.arch-diagram {
-				background: #0f0f14;
-				border: 1px solid #1e1e26;
-				border-radius: var(--radius-sm);
-				padding: 20px 22px;
-				font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-				font-size: 0.84rem;
-				line-height: 1.55;
-				color: #e2e8f0;
-				overflow-x: auto;
-				margin: 0;
-			}
-			.stat-card-value {
-				font-family: 'Space Grotesk', sans-serif;
-				font-size: 1.35rem;
-				font-weight: 700;
-				color: var(--orange-base);
-				margin-bottom: 4px;
-			}
-			.tradeoff-box {
-				margin-top: 12px;
-				padding: 10px 14px;
-				border-left: 2px solid var(--orange-base);
-				background: rgba(234, 88, 12, 0.04);
-				border-radius: 0 8px 8px 0;
-				font-size: 0.9rem;
-				color: var(--text-dim);
-			}
-			.tradeoff-box strong {
-				font-family: 'Space Grotesk', sans-serif;
-				font-size: 0.75rem;
-				text-transform: uppercase;
-				letter-spacing: 0.08em;
-				color: var(--orange-base);
-				margin-right: 6px;
-			}
-			code {
-				font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-				font-size: 0.88em;
-				color: var(--orange-base);
-				background: rgba(234, 88, 12, 0.08);
-				padding: 2px 6px;
-				border-radius: 5px;
-			}
-			.dark-section code {
-				color: #fdba74;
-				background: rgba(249, 115, 22, 0.14);
-			}
-			@media (max-width: 767.98px) {
-				.timeline-item {
-					grid-template-columns: 1fr;
-					gap: 8px;
-				}
-				.timeline-date {
-					text-align: left;
-					padding-top: 0;
-				}
-			}
-		</style>
-	</head>
-	<body>
-		<nav class="navbar navbar-expand-lg sticky-top" aria-label="Paper navigation">
-			<div class="container">
-				<a class="navbar-brand p-0" href="../index.html">
-					David Castellanos
-				</a>
-				<button
-					class="navbar-toggler"
-					type="button"
-					data-bs-toggle="collapse"
-					data-bs-target="#navbarNav"
-					aria-controls="navbarNav"
-					aria-expanded="false"
-					aria-label="Toggle navigation menu"
-				>
-					<span class="navbar-toggler-icon"></span>
-				</button>
+    <div class="eyebrow">Architecture &amp; Technical Decisions</div>
+    <h1>GoatedWear</h1>
+    <p class="subtitle">
+      Edge-deployed e-commerce storefront engineered for low-latency mobile browsing, sharded catalog delivery, and zero origin server maintenance.
+    </p>
 
-				<div class="collapse navbar-collapse" id="navbarNav">
-					<ul class="navbar-nav ms-auto">
-						<li class="nav-item"><a class="nav-link" href="../index.html#portfolio">Portfolio</a></li>
-						<li class="nav-item"><a class="nav-link" href="#architecture">Architecture</a></li>
-						<li class="nav-item"><a class="nav-link" href="#decisions">Decisions</a></li>
-						<li class="nav-item"><a class="nav-link" href="#stack">Stack</a></li>
-						<li class="nav-item">
-							<a class="nav-link" href="https://goatedwear.es" target="_blank" rel="noopener noreferrer">
-								Live Site <i class="bi bi-arrow-up-right small"></i>
-							</a>
-						</li>
-					</ul>
-				</div>
-			</div>
-		</nav>
+    <div class="actions">
+      <a class="btn primary" href="https://goatedwear.es" target="_blank" rel="noopener noreferrer">Live Storefront</a>
+      <a class="btn" href="https://dcastellanos4.github.io/#portfolio">All Projects</a>
+    </div>
 
-		<!-- HERO -->
-		<header class="paper-hero">
-			<div class="container">
-				<div class="row justify-content-center">
-					<div class="col-lg-10">
-						<p class="hero-greeting mb-2">Architecture &amp; Technical Decisions &middot; Case Study</p>
-						<h1 class="paper-title">GoatedWear</h1>
-						<p class="paper-sub mb-4">
-							Production e-commerce storefront engineered for low-latency mobile browsing on <strong>Cloudflare Pages</strong>, combining a Python build pipeline, 30-chunk catalog sharding, off-main-thread Web Worker decoding, and PWA caching with zero origin server maintenance.
-						</p>
+    <div class="notice">
+      <strong>Repository Privacy Note:</strong> The GoatedWear source repository is intentionally private to protect commercial supplier relationships, pricing rules, and operational scripts. This engineering note documents the public system architecture, edge delivery setup, and technical trade-offs without exposing proprietary business logic.
+    </div>
 
-						<div class="d-flex flex-wrap gap-2 gap-sm-3 mb-4">
-							<a href="https://goatedwear.es" class="btn btn-primary" target="_blank" rel="noopener noreferrer">
-								<i class="bi bi-box-arrow-up-right me-2"></i>Visit goatedwear.es
-							</a>
-							<a href="../index.html#portfolio" class="btn btn-ghost">
-								<i class="bi bi-arrow-left me-2"></i>Back to Portfolio
-							</a>
-						</div>
+    <div class="grid">
+      <div class="stat"><b>Cloudflare Pages</b><span>Global CDN edge delivery</span></div>
+      <div class="stat"><b>30 Chunks</b><span>Category-sharded JSON catalog</span></div>
+      <div class="stat"><b>Web Worker</b><span>Off-main-thread manifest decode</span></div>
+      <div class="stat"><b>PWA + SW</b><span>Offline-ready asset caching</span></div>
+    </div>
 
-						<div class="ip-notice">
-							<strong>Repository Privacy Note:</strong> The GoatedWear source repository stays private to protect commercial supplier relationships, pricing logic, and operational scripts. This technical note documents the public system architecture, edge configuration, and engineering trade-offs without exposing proprietary business rules.
-						</div>
-					</div>
-				</div>
-			</div>
-		</header>
-
-		<!-- KEY METRICS -->
-		<section id="overview">
-			<div class="container">
-				<div class="row justify-content-center">
-					<div class="col-lg-10">
-						<h2 class="section-label mb-4">System Snapshot</h2>
-						<div class="row g-4">
-							<div class="col-sm-6 col-lg-3">
-								<div class="card">
-									<div class="card-body">
-										<div class="stat-card-value">Cloudflare Pages</div>
-										<p class="card-text small mb-0">Global CDN edge delivery with zero origin server overhead.</p>
-									</div>
-								</div>
-							</div>
-							<div class="col-sm-6 col-lg-3">
-								<div class="card">
-									<div class="card-body">
-										<div class="stat-card-value">30 Chunks</div>
-										<p class="card-text small mb-0">Category-sharded JSON catalog + compact bootstrap payload.</p>
-									</div>
-								</div>
-							</div>
-							<div class="col-sm-6 col-lg-3">
-								<div class="card">
-									<div class="card-body">
-										<div class="stat-card-value">Web Worker</div>
-										<p class="card-text small mb-0">Off-main-thread manifest fetch &amp; binary byte-array decoding.</p>
-									</div>
-								</div>
-							</div>
-							<div class="col-sm-6 col-lg-3">
-								<div class="card">
-									<div class="card-body">
-										<div class="stat-card-value">PWA + SW</div>
-										<p class="card-text small mb-0">Standalone manifest &amp; Service Worker caching for repeat visits.</p>
-									</div>
-								</div>
-							</div>
-						</div>
-					</div>
-				</div>
-			</div>
-		</section>
-
-		<!-- SYSTEM ARCHITECTURE -->
-		<section id="architecture" class="dark-section">
-			<div class="container">
-				<div class="row justify-content-center">
-					<div class="col-lg-10">
-						<h2 class="section-label mb-4">System Architecture</h2>
-						<p class="about-text">
-							Catalog updates are compiled ahead of time by an offline Python pipeline and published as immutable static assets to <strong>Cloudflare Pages</strong>, eliminating database round-trips on read-heavy mobile storefront traffic.
-						</p>
-						<pre class="arch-diagram">Offline Python Build Pipeline
+    <h2>System Architecture</h2>
+    <pre>
+Offline Python Build Pipeline
   ├── Asset derivative generator (responsive web images + brand icons)
   ├── Catalog partitioner ──&gt; quick_start.json + 30 category chunks (chunks/*.json)
   ├── Client bundle &amp; manifest protection + automated sitemap.xml generation
   │
   ▼  (Static artifact deployment)
 Cloudflare Pages Edge
-  ├── _headers   ──&gt; X-Robots-Tag: noindex, nofollow, noarchive + Cache-Control: no-store
-  ├── _redirects ──&gt; HTTP 302 guards blocking public access to internal build paths
+  ├── _headers   ──&gt; noindex / no-store on internal data artifacts
+  ├── _redirects ──&gt; 302 guards blocking public access to build/internal paths
   │
   ▼  (Browser runtime)
-Zero-Bundler Client (Alpine.js + Tailwind CSS + Modular ES)
-  ├── manifest_worker.js ──&gt; off-main-thread fetch &amp; TextDecoder payload decoding
+Zero-Bundler Client (Alpine.js + Tailwind CSS + Vanilla ES Modules)
+  ├── manifest_worker.js ──&gt; off-main-thread fetch &amp; binary payload decoding
   └── sw.js + site.webmanifest ──&gt; standalone PWA &amp; cache-first static assets</pre>
-					</div>
-				</div>
-			</div>
-		</section>
 
-		<!-- ENGINEERING DECISIONS -->
-		<section id="decisions">
-			<div class="container">
-				<div class="row justify-content-center">
-					<div class="col-lg-10">
-						<h2 class="section-label mb-5">Engineering Decisions &amp; Trade-Offs</h2>
-						<div class="timeline">
+    <h2>Key Engineering Decisions &amp; Trade-Offs</h2>
 
-							<div class="timeline-item">
-								<div class="timeline-date">01 &middot; Edge</div>
-								<div class="timeline-card">
-									<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
-										<h5>Zero-Origin Static Edge Hosting on Cloudflare Pages</h5>
-										<span class="badge-retro">Infrastructure</span>
-									</div>
-									<p class="card-text mb-0">
-										Instead of provisioning and patching a stateful Node.js or PHP origin server with a live database for read-heavy catalog traffic, product updates compile ahead of time into immutable static artifacts served directly from Cloudflare edge POPs.
-									</p>
-									<div class="tradeoff-box">
-										<strong>Trade-off</strong>Near-zero TTFB, zero server maintenance, and zero idle-cost scaling, in exchange for running an automated build step whenever inventory updates.
-									</div>
-								</div>
-							</div>
+    <h3>1. Zero-Origin Static Edge Hosting on Cloudflare Pages</h3>
+    <p>
+      Rather than provisioning and maintaining a stateful Node.js or PHP origin server with a live database for read-heavy catalog traffic, the storefront compiles catalog updates ahead of time and serves immutable static artifacts directly from Cloudflare's edge POPs.
+    </p>
+    <div class="tradeoff">
+      <strong>Trade-off</strong>Near-zero TTFB, zero server patching, and predictable zero-idle-cost scaling, at the expense of requiring an automated build step whenever product inventory changes.
+    </div>
 
-							<div class="timeline-item">
-								<div class="timeline-date">02 &middot; Data</div>
-								<div class="timeline-card">
-									<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
-										<h5>Domain-Sharded Catalog Chunks + Quick-Start Bootstrap</h5>
-										<span class="badge-retro">Performance</span>
-									</div>
-									<p class="card-text mb-0">
-										Loading a full multi-category sportswear catalog in one monolithic JSON payload hurts mobile First Contentful Paint. A Python partitioner outputs a compact <code>quick_start.json</code> bootstrap plus <strong>30 category-scoped JSON chunks</strong>, loading only the slice the user opens.
-									</p>
-									<div class="tradeoff-box">
-										<strong>Trade-off</strong>Fast initial mobile rendering and bounded memory per view, while cross-category search relies on incremental chunk hydration.
-									</div>
-								</div>
-							</div>
+    <h3>2. Domain-Sharded Catalog Chunks + Quick-Start Bootstrap</h3>
+    <p>
+      Loading a full multi-sportswear catalog in a single JSON payload degrades mobile First Contentful Paint. A Python build step splits the dataset into a compact <code>quick_start.json</code> bootstrap file plus <strong>30 category-scoped JSON chunks</strong>, so users only download the league or category payload they open.
+    </p>
+    <div class="tradeoff">
+      <strong>Trade-off</strong>Fast initial mobile rendering and bounded memory usage per view, while cross-category search relies on incremental chunk hydration.
+    </div>
 
-							<div class="timeline-item">
-								<div class="timeline-date">03 &middot; Runtime</div>
-								<div class="timeline-card">
-									<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
-										<h5>Off-Main-Thread Web Worker &amp; Service Worker PWA Caching</h5>
-										<span class="badge-retro">Concurrency</span>
-									</div>
-									<p class="card-text mb-0">
-										Catalog manifest fetching and byte-level decoding execute inside a dedicated Web Worker (<code>manifest_worker.js</code>) via <code>TextDecoder</code>, avoiding main-thread UI stalls during hydration. A Service Worker (<code>sw.js</code>) and <code>site.webmanifest</code> add standalone PWA support and repeat-visit caching.
-									</p>
-									<div class="tradeoff-box">
-										<strong>Trade-off</strong>Smooth scrolling on mid-range mobile devices; requires explicit query-string version busting on manifest updates to prevent stale cache reads.
-									</div>
-								</div>
-							</div>
+    <h3>3. Off-Main-Thread Web Worker &amp; Service Worker Caching</h3>
+    <p>
+      Catalog manifest loading and payload decoding run inside a dedicated Web Worker (<code>manifest_worker.js</code>) using <code>TextDecoder</code> over typed byte arrays, preventing UI jank during initial hydration. A Service Worker (<code>sw.js</code>) and <code>site.webmanifest</code> provide installable PWA behavior and repeat-visit caching.
+    </p>
+    <div class="tradeoff">
+      <strong>Trade-off</strong>Smooth 60 fps scrolling on mid-range mobile devices; requires explicit cache-busting query versions on manifest updates so stale caches never linger.
+    </div>
 
-							<div class="timeline-item">
-								<div class="timeline-date">04 &middot; UI</div>
-								<div class="timeline-card">
-									<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
-										<h5>Zero-Bundler Frontend (Alpine.js + Tailwind CSS + Modular ES)</h5>
-										<span class="badge-retro">Frontend</span>
-									</div>
-									<p class="card-text mb-0">
-										Rather than shipping a heavy SPA framework runtime for an image-led storefront, the UI pairs declarative <strong>Alpine.js</strong> reactivity with compiled <strong>Tailwind CSS</strong> and focused ES modules (<code>catalog.js</code>, <code>sidebar.js</code>, <code>modal.js</code>, <code>theme.js</code>).
-									</p>
-									<div class="tradeoff-box">
-										<strong>Trade-off</strong>Minimal JavaScript parse/eval overhead on mobile networks, trading off compile-time TypeScript type checks in the client layer.
-									</div>
-								</div>
-							</div>
+    <h3>4. Lightweight Runtime (Alpine.js + Tailwind CSS + Modular ES)</h3>
+    <p>
+      Instead of shipping a heavy SPA framework runtime for an image-centric catalog, the UI combines declarative <strong>Alpine.js</strong> reactivity, compiled <strong>Tailwind CSS</strong>, and focused vanilla ES modules (<code>catalog.js</code>, <code>sidebar.js</code>, <code>modal.js</code>, <code>theme.js</code>).
+    </p>
+    <div class="tradeoff">
+      <strong>Trade-off</strong>Minimal JavaScript parse/eval overhead on mobile networks; lacks compile-time TypeScript checks in the legacy client layer.
+    </div>
 
-							<div class="timeline-item">
-								<div class="timeline-date">05 &middot; Security</div>
-								<div class="timeline-card" style="padding-bottom: 10px;">
-									<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
-										<h5>Edge Security Headers, Redirect Guards &amp; Compliance</h5>
-										<span class="badge-retro">Hardening</span>
-									</div>
-									<p class="card-text mb-0">
-										Cloudflare Pages rules enforce strict edge boundaries: <code>_headers</code> sets <code>X-Robots-Tag: noindex, nofollow, noarchive</code> and <code>Cache-Control: no-store</code> on raw data artifacts, while <code>_redirects</code> returns HTTP <code>302</code> redirects for internal build paths. Dedicated static pages cover GDPR, cookie policy, and tax compliance.
-									</p>
-									<div class="tradeoff-box">
-										<strong>Trade-off</strong>Defense-in-depth at the CDN edge without an application gateway; build-time obfuscation deters casual scraping while proprietary logic stays private.
-									</div>
-								</div>
-							</div>
+    <h3>5. Edge Security Headers, Crawler Guards &amp; Compliance</h3>
+    <p>
+      Cloudflare Pages configuration enforces strict boundaries at the CDN edge: <code>_headers</code> applies <code>X-Robots-Tag: noindex, nofollow, noarchive</code> and <code>Cache-Control: no-store</code> to raw manifest files, while <code>_redirects</code> returns HTTP <code>302</code> redirects for internal tooling or build paths. Dedicated static pages handle GDPR, cookie consent, and tax transparency.
+    </p>
+    <div class="tradeoff">
+      <strong>Trade-off</strong>Defense-in-depth at the edge without an application gateway; build-time obfuscation deters casual scraping while critical commercial data stays out of public repositories.
+    </div>
 
-						</div>
-					</div>
-				</div>
-			</div>
-		</section>
-
-		<!-- STACK -->
-		<section id="stack" class="dark-section">
-			<div class="container">
-				<div class="row justify-content-center">
-					<div class="col-lg-10">
-						<h2 class="section-label mb-4">Technical Stack</h2>
-						<div class="row g-4">
-							<div class="col-md-4">
-								<div class="skill-group">
-									<p class="skill-group-title"><i class="bi bi-globe2 me-2"></i>Edge &amp; Delivery</p>
-									<div class="skill-tags">
-										<span class="skill-tag highlight">Cloudflare Pages</span>
-										<span class="skill-tag highlight">_headers / _redirects</span>
-										<span class="skill-tag">CDN Caching</span>
-										<span class="skill-tag">XML Sitemap</span>
-									</div>
-								</div>
-							</div>
-							<div class="col-md-4">
-								<div class="skill-group">
-									<p class="skill-group-title"><i class="bi bi-window me-2"></i>Client &amp; PWA</p>
-									<div class="skill-tags">
-										<span class="skill-tag highlight">JavaScript (ES Modules)</span>
-										<span class="skill-tag highlight">Web Workers</span>
-										<span class="skill-tag highlight">Service Workers</span>
-										<span class="skill-tag">Alpine.js</span>
-										<span class="skill-tag">Tailwind CSS</span>
-									</div>
-								</div>
-							</div>
-							<div class="col-md-4">
-								<div class="skill-group">
-									<p class="skill-group-title"><i class="bi bi-gear me-2"></i>Build Tooling</p>
-									<div class="skill-tags">
-										<span class="skill-tag highlight">Python</span>
-										<span class="skill-tag highlight">Catalog Sharding</span>
-										<span class="skill-tag">Image Derivatives</span>
-										<span class="skill-tag">Bundle Protection</span>
-									</div>
-								</div>
-							</div>
-						</div>
-					</div>
-				</div>
-			</div>
-		</section>
-
-		<!-- FOOTER -->
-		<footer id="contact" class="text-center">
-			<div class="container">
-				<h2 class="section-label d-inline-block mb-4">Links</h2>
-				<div class="d-flex justify-content-center gap-2 gap-sm-3 flex-wrap">
-					<a href="https://goatedwear.es" class="btn btn-primary" target="_blank" rel="noopener noreferrer">
-						<i class="bi bi-box-arrow-up-right me-2"></i>Live Storefront
-					</a>
-					<a href="../index.html" class="btn btn-ghost" style="border-color: #27272a !important;">
-						<i class="bi bi-person me-2"></i>Portfolio
-					</a>
-					<a href="https://github.com/DCastellanos4" class="btn btn-ghost" style="border-color: #27272a !important;" target="_blank" rel="noopener noreferrer">
-						<i class="bi bi-github me-2"></i>GitHub
-					</a>
-				</div>
-				<p class="mt-5 small text-muted">&copy; 2026 David Castellanos. All rights reserved.</p>
-			</div>
-		</footer>
-
-		<script
-			src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
-			integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
-			crossorigin="anonymous"
-		></script>
-	</body>
+    <footer>
+      Written by <a href="https://dcastellanos4.github.io/">David Castellanos López</a> &middot;
+      <a href="https://goatedwear.es" target="_blank" rel="noopener noreferrer">goatedwear.es</a> &middot;
+      <a href="https://github.com/DCastellanos4">GitHub</a>
+    </footer>
+  </main>
+</body>
 </html>
