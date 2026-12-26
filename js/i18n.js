@@ -41,6 +41,8 @@
     "sk_en": "Inglés (Competencia profesional)",
     "tg_fri": "Agente de IA · Autoalojado · Cloud",
     "pr_fri": "Asistente personal de IA autoalojado, controlado por WhatsApp y desplegado en Oracle Cloud. Llamadas a herramientas con varios proveedores de LLM (Groq, OpenAI, Ollama), RAG híbrido y servidores MCP, sobre una arquitectura hexagonal. Pipeline de CI/CD en GitHub Actions con puertas de calidad automáticas.",
+    "tg_agy": "Harness de Agente IA · Hexagonal · TypeScript",
+    "pr_agy": "Harness hexagonal autoalojado para Google Antigravity CLI desde Telegram, Discord, Gmail (IMAP/SMTP) y CLI REPL. Aislamiento por usuario, comandos multilínea, planificador /cron de 5 campos, demonio multiplataforma y CI en Linux y Windows.",
     "tg_enl": "Juego Multijugador · WebSockets",
     "tfg": "— TFG",
     "pr_enl": "Juego web multijugador en tiempo real donde los jugadores intentan escribir la misma palabra. Salas y rondas por WebSockets (Socket.io), autenticación JWT y detección de palabras casi iguales con distancia de Levenshtein. Frontend en React 19 y despliegue con Docker Compose y Nginx.",
